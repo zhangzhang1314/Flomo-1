@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#ffffff">
+    <title>My Memo Pro - 演示版</title>
+    <style>
+        :root {
+            --primary: #1E90FF;
+            --bg: #F5F7FA;
+            --card-bg: #FFFFFF;
+            --text-main: #333333;
+            --text-sub: #999999;
+            --border: #E0E0E0;
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+            background: var(--bg);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: var(--text-main);
+            overflow: hidden; 
+        }
+
+        /* === 侧边栏 (Sidebar) === */
+        #sidebar {
+            width: 85%;
+            max-width: 320px;
+            background: #fff;
+            height: 100%;
+            position: fixed;
+            top: 0;
+            left: 0; 
+            z-index: 1000;
+            transform: translateX(-100%); 
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 2px 0 12px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        #sidebar.open { transform: translateX(0); }
+        
+        .sidebar-header { 
+            padding: 40px 20px 15px; 
+            border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        .sidebar-modules { padding: 10px 0; border-bottom: 8px solid #f9f9f9; }
+        .module-item { 
+            padding: 12px 20px; font-size: 15px; color: #444; display: flex; align-items: center; gap: 10px; cursor: pointer;
+        }
+        .module-item:active { background: #f5f5f5; }
+
+        .sidebar-scroll { flex: 1; overflow-y: auto; padding: 10px 0; }
+        .tag-tree { list-style: none; padding: 0; margin: 0; }
+        
+        .tag-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 15px 10px 5px; 
+            cursor: pointer;
+        }
+        .tag-row:active { background: #f5f5f5; }
+        
+        .tag-info { display: flex; align-items: center; flex: 1; overflow: hidden; }
+        .tag-arrow { 
+            width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; 
+            color: #ccc; transition: transform 0.2s; font-size: 10px;
+        }
+        .tag-arrow.expanded { transform: rotate(90deg); }
+        .tag-arrow.hidden { visibility: hidden; }
+        
+        .tag-icon-span { margin-right: 8px; font-size: 16px; min-width: 20px; text-align: center; }
+        .tag-name-span { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; }
+        .tag-count { font-size: 12px; color: #ccc; margin-left: 6px; }
+        .tag-more-btn { padding: 5px 10px; color: #ddd; font-weight: bold; font-size: 18px; }
+
+        .sidebar-footer { 
+            padding: 15px 20px calc(20px + var(--safe-bottom)); 
+            border-top: 1px solid var(--border); 
+            background: #fff;
+            display: flex; align-items: center; gap: 8px; font-size: 15px; color: #555; cursor: pointer;
+        }
+
+        /* === 遮罩 === */
+        #overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.3); z-index: 999;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s;
+            backdrop-filter: blur(2px);
+        }
+        #overlay.show { opacity: 1; pointer-events: auto; }
+
+        /* === 编辑模式专用遮罩 === */
+        #edit-overlay-global {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.2); 
+            z-index: 2900; 
+            display: none;
+        }
+        body.editing-mode #edit-overlay-global { display: block; }
+        body.editing-mode #input-area { z-index: 2950; }
+
+        /* === 主界面 === */
+        #main {
+            flex: 1; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; position: relative;
+        }
+
+        header {
+            padding: 10px 15px;
+            background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+            display: flex; align-items: center; border-bottom: 1px solid rgba(0,0,0,0.05); z-index: 500;
+        }
+        .icon-btn { font-size: 20px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        
+        #search-bar { flex: 1; margin: 0 10px; padding: 8px 12px; border-radius: 8px; border: none; background: #EFF0F2; font-size: 14px; }
+
+        /* === 列表区域与滚动条 === */
+        #note-list { 
+            flex: 1; 
+            overflow-y: auto; 
+            padding: 15px; 
+            padding-bottom: calc(180px + var(--safe-bottom)); 
+        }
+        #note-list::-webkit-scrollbar { width: 8px; }
+        #note-list::-webkit-scrollbar-track { background: transparent; }
+        #note-list::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, 0.2); border-radius: 4px; }
+        
+        .note-card { background: var(--card-bg); border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .note-header { display: flex; justify-content: space-between; font-size: 12px; color: #aaa; margin-bottom: 8px; font-family: monospace; }
+        
+        .note-content { font-size: 15px; line-height: 1.6; color: #333; white-space: pre-wrap; word-break: break-word; }
+        .note-content.collapsed { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+        .toggle-text { color: var(--primary); font-size: 13px; margin-top: 5px; cursor: pointer; display: none; }
+        
+        .tags-row { margin: 0 0 10px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+        .tag-badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; background: #f0f0f0; color: #666; }
+
+        /* === 输入区 === */
+        #input-area {
+            background: #fff;
+            border-top: 1px solid #eee;
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            z-index: 800;
+            padding: 10px;
+            padding-bottom: calc(10px + var(--safe-bottom));
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            transition: z-index 0s;
+        }
+        
+        .toolbar { 
+            display: flex; gap: 8px; margin-bottom: 8px; align-items: center; 
+            overflow-x: auto; padding-bottom: 2px;
+            position: relative;
+        }
+        .tool-btn {
+            width: 32px; height: 32px; 
+            display: flex; align-items: center; justify-content: center;
+            background: #f5f5f5; border-radius: 6px; 
+            font-size: 16px; color: #555; cursor: pointer; flex-shrink: 0;
+            user-select: none;
+        }
+        .tool-btn:active { background: #e0e0e0; }
+        
+        #editor {
+            min-height: 50px;
+            max-height: 120px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 10px;
+            overflow-y: auto;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+        #editor:empty:before { content: '记点什么...'; color: #ccc; }
+        
+        .input-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+        .edit-status-tip { font-size: 12px; color: var(--primary); font-weight: bold; cursor: pointer; display: none; }
+        .send-btn { 
+            background: var(--primary); color: #fff; border: none; 
+            padding: 6px 20px; border-radius: 15px; font-size: 13px; font-weight: 600; cursor: pointer; 
+        }
+
+        /* === 统计面板 (New) === */
+        .stat-modal {
+            width: 90%; max-width: 360px;
+            padding: 0; overflow: hidden;
+        }
+        .stat-header {
+            padding: 20px; background: #fff; border-bottom: 1px solid #f0f0f0;
+            text-align: center;
+        }
+        .stat-grid {
+            display: flex; padding: 15px 0; border-bottom: 1px solid #eee;
+        }
+        .stat-item { flex: 1; text-align: center; }
+        .stat-num { font-size: 24px; font-weight: bold; color: var(--primary); font-family: "Menlo", monospace; }
+        .stat-label { font-size: 12px; color: #999; margin-top: 5px; }
+        
+        .heatmap-container {
+            padding: 20px 15px;
+            overflow-x: auto; /* 允许横向滚动 */
+        }
+        .heatmap-title { font-size: 14px; color: #333; margin-bottom: 10px; font-weight: bold; }
+        
+        /* Github Style Heatmap */
+        .heatmap-grid {
+            display: flex; gap: 3px;
+        }
+        .heatmap-col {
+            display: flex; flex-direction: column; gap: 3px;
+        }
+        .heatmap-cell {
+            width: 10px; height: 10px; border-radius: 2px;
+            background: #eee;
+        }
+        /* 颜色等级 */
+        .level-0 { background: #f0f0f0; }
+        .level-1 { background: #B3E5FC; } /* 浅蓝 */
+        .level-2 { background: #4FC3F7; }
+        .level-3 { background: #039BE5; }
+        .level-4 { background: #01579B; } /* 深蓝 */
+
+        .stat-close-btn {
+            display: block; width: 100%; padding: 15px; text-align: center;
+            background: #fafafa; border-top: 1px solid #eee; color: #666; font-size: 14px; cursor: pointer;
+        }
+
+        /* === 标签选择器弹窗 === */
+        #tag-picker-modal {
+            position: fixed; bottom: 0; left: 0; right: 0; 
+            background: #fff; z-index: 3100;
+            border-radius: 16px 16px 0 0; 
+            transform: translateY(100%); transition: transform 0.3s;
+            max-height: 50vh; display: flex; flex-direction: column;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.1);
+        }
+        #tag-picker-modal.show { transform: translateY(0); }
+        .picker-header { padding: 15px; text-align: center; border-bottom: 1px solid #eee; font-weight: bold; font-size: 15px; }
+        .picker-list { flex: 1; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+        .picker-item { padding: 15px 20px; border-bottom: 1px solid #f9f9f9; font-size: 15px; color: #333; }
+        .picker-item:active { background: #f0f0f0; }
+
+        /* === 颜色选择器 Popover (升级版) === */
+        #text-color-popover {
+            position: fixed; 
+            bottom: 70px; 
+            left: 50%; transform: translateX(-50%);
+            background: #fff; border: 1px solid #ddd; border-radius: 12px;
+            padding: 10px; display: none; box-shadow: 0 5px 25px rgba(0,0,0,0.15);
+            z-index: 3500; 
+            width: 200px;
+            flex-direction: column;
+        }
+        #text-color-popover.show { display: flex; }
+        
+        .color-tabs { display: flex; background: #f0f0f0; border-radius: 8px; padding: 3px; margin-bottom: 10px; }
+        .color-tab { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 6px; cursor: pointer; color: #666; transition: all 0.2s; }
+        .color-tab.active { background: #fff; color: #333; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .color-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+        .color-option { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #000; cursor: pointer; transition: transform 0.1s; }
+        .color-option:active { transform: scale(0.9); }
+
+        /* === 底部通用弹窗 === */
+        .bottom-sheet {
+            position: fixed; bottom: 0; left: 0; right: 0; background: #fff; z-index: 2500;
+            border-radius: 16px 16px 0 0; transform: translateY(100%); transition: transform 0.3s;
+            padding-bottom: var(--safe-bottom); box-shadow: 0 -5px 20px rgba(0,0,0,0.1);
+        }
+        .bottom-sheet.show { transform: translateY(0); }
+        .sheet-header { padding: 15px; text-align: center; color: #999; font-size: 12px; border-bottom: 1px solid #eee; }
+        .sheet-item { padding: 16px 20px; border-bottom: 1px solid #f9f9f9; font-size: 16px; text-align: center; color: #333; }
+        .sheet-item:active { background: #f5f5f5; }
+        .sheet-cancel { border-top: 6px solid #f2f2f2; font-weight: bold; color: #666; }
+
+        /* === 模态框 (Modal) === */
+        .modal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 80%; max-width: 300px; background: #fff; border-radius: 12px;
+            z-index: 3000; display: none; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .modal h3 { margin-top: 0; text-align: center; font-size: 17px; }
+        .modal-input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 15px; font-size: 15px; }
+        
+        .color-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+        .color-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; }
+        .color-dot.selected { border-color: #333; transform: scale(1.1); }
+
+        .modal-btns { display: flex; gap: 10px; }
+        .modal-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; }
+        .btn-cancel { background: #f0f0f0; color: #333; }
+        .btn-ok { background: var(--primary); color: #fff; }
+        
+        /* 设置项列表 */
+        .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #eee; }
+
+    </style>
+</head>
+<body>
+
+<!-- 编辑模式全局遮罩 -->
+<div id="edit-overlay-global"></div>
+
+<!-- 侧边栏结构 -->
+<div id="sidebar">
+    <div class="sidebar-header">
+        <h2 style="margin:0; font-size:20px; font-weight:700;">我的笔记</h2>
+        <span onclick="toggleSidebar()" style="padding:5px; font-size:20px; color:#aaa;">✕</span>
+    </div>
+
+    <!-- 可配置模块区 -->
+    <div class="sidebar-modules" id="modules-container"></div>
+
+    <!-- 标签树区域 -->
+    <div class="sidebar-scroll">
+        <div style="padding: 10px 20px; font-size:12px; color:#aaa; font-weight:600;">标签列表 (点击 ▶ 展开)</div>
+        <div id="tag-tree-root"></div>
+    </div>
+
+    <!-- 底部设置入口 -->
+    <div class="sidebar-footer" onclick="openSettings()">
+        <span>⚙️</span> <span>侧边栏与显示设置</span>
+    </div>
+</div>
+<div id="overlay" onclick="closeAll()"></div>
+
+<!-- 颜色选择器 Popover -->
+<div id="text-color-popover" onmousedown="event.preventDefault()">
+    <div class="color-tabs">
+        <div class="color-tab active" id="tab-text" onclick="switchColorMode('foreColor')">文字</div>
+        <div class="color-tab" id="tab-bg" onclick="switchColorMode('hiliteColor')">背景</div>
+    </div>
+    <div class="color-grid" id="color-options-container"></div>
+</div>
+
+<!-- 统计面板弹窗 (New) -->
+<div id="stats-modal" class="modal stat-modal">
+    <div class="stat-header">
+        <div style="font-size:16px; font-weight:bold;">记录统计</div>
+    </div>
+    <div class="stat-grid">
+        <div class="stat-item">
+            <div class="stat-num" id="stat-total-notes">0</div>
+            <div class="stat-label">笔记数</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-num" id="stat-total-tags">0</div>
+            <div class="stat-label">标签数</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-num" id="stat-total-days">0</div>
+            <div class="stat-label">记录天数</div>
+        </div>
+    </div>
+    <div class="heatmap-container">
+        <div class="heatmap-title">近 4 个月活跃度</div>
+        <div class="heatmap-grid" id="heatmap-grid">
+            <!-- JS 生成热力图 -->
+        </div>
+    </div>
+    <div class="stat-close-btn" onclick="closeAll()">关闭</div>
+</div>
+
+<!-- 主界面 -->
+<div id="main">
+    <header>
+        <div class="icon-btn" onclick="toggleSidebar()">☰</div>
+        <input type="text" id="search-bar" placeholder="搜索笔记或标签..." oninput="handleSearch(this.value)">
+    </header>
+    <div id="note-list">
+        <!-- JS 渲染笔记列表 -->
+    </div>
+</div>
+
+<!-- 输入区 -->
+<div id="input-area">
+    <div class="toolbar" style="position:relative;">
+        <div class="tool-btn" onmousedown="event.preventDefault()" onclick="openTagPicker()">#</div>
+        <div class="tool-btn" onmousedown="event.preventDefault()" onclick="formatDoc('bold')" style="font-weight:bold">B</div>
+        <div class="tool-btn" onmousedown="event.preventDefault()" onclick="formatDoc('italic')" style="font-style:italic">I</div>
+        <div class="tool-btn" onmousedown="event.preventDefault()" onclick="toggleTextColorPicker(this)" style="color:#1E90FF; font-weight:bold;">A</div>
+        <div class="tool-btn" onmousedown="event.preventDefault()" onclick="performUndo()" style="font-weight:bold;">↵</div>
+    </div>
+    <div id="editor" contenteditable="true" oninput="pushToUndoStack()"></div>
+    <div class="input-footer">
+        <span id="edit-status" class="edit-status-tip" onclick="restoreNote()">还原</span>
+        <button id="send-btn" class="send-btn" onclick="saveNote()">发送</button>
+    </div>
+</div>
+
+<!-- 标签选择器弹窗 -->
+<div id="tag-picker-modal">
+    <div class="picker-header">选择标签</div>
+    <ul class="picker-list" id="tag-picker-list"></ul>
+    <div class="sheet-cancel" style="padding:15px; text-align:center;" onclick="closeAll()">取消</div>
+</div>
+
+<!-- 底部标签操作菜单 -->
+<div id="action-sheet" class="bottom-sheet">
+    <div class="sheet-header" id="sheet-title">标签操作</div>
+    <div class="sheet-item" onclick="handleTagAction('pin')">📌 置顶 / 取消置顶</div>
+    <div class="sheet-item" onclick="handleTagAction('edit')">🎨 修改名称、颜色与图标</div>
+    <div class="sheet-item" onclick="handleTagAction('delete')" style="color:#ff4d4f">🗑️ 删除标签 (保留笔记)</div>
+    <div class="sheet-item sheet-cancel" onclick="closeAll()">取消</div>
+</div>
+
+<!-- 标签编辑弹窗 -->
+<div id="edit-modal" class="modal">
+    <h3>编辑标签</h3>
+    <input type="text" id="edit-name" class="modal-input" placeholder="标签名称">
+    <input type="text" id="edit-icon" class="modal-input" placeholder="输入 Emoji 图标 (如 🍎)" maxlength="2" style="text-align:center;">
+    <div class="color-row" id="color-picker"></div>
+    <div class="modal-btns">
+        <button class="modal-btn btn-cancel" onclick="closeAll()">取消</button>
+        <button class="modal-btn btn-ok" onclick="saveTagEdit()">保存</button>
+    </div>
+</div>
+
+<!-- 设置弹窗 -->
+<div id="settings-modal" class="modal">
+    <h3>设置</h3>
+    <div class="setting-row">
+        <span>📅 显示「每日回顾」</span>
+        <input type="checkbox" id="chk-review" onchange="updateSettings()">
+    </div>
+    <div class="setting-row">
+        <span>📊 显示「记录统计」</span>
+        <input type="checkbox" id="chk-stat" onchange="updateSettings()">
+    </div>
+    <div class="modal-btns" style="margin-top:20px;">
+        <button class="modal-btn btn-ok" onclick="closeAll()">完成</button>
+    </div>
+</div>
+
+<script>
+    // --- 1. 数据 ---
+    const MOCK_NOTES = [
+        { id: 1, c: "今天完成了侧边栏的开发，实现了层级标签的递归渲染。", t: ["工作/Dev"], d: "2023/10/24 18:30:00" },
+        { id: 2, c: "中午去吃了那家新开的牛肉面，汤头很浓郁，下次带同事来。", t: ["生活/美食"], d: "2023/10/24 13:15:00" },
+        { id: 3, c: "阅读《黑客与画家》，关于创业的部分很有启发。", t: ["阅读/笔记"], d: "2023/10/23 22:00:00" },
+        { id: 4, c: "周五前必须提交季度报表，记得核对数据。", t: ["工作/Todo"], d: "2023/10/23 09:30:00" }
+    ];
+
+    let notes = JSON.parse(localStorage.getItem('flomo_demo_notes')) || [];
+    let tagConfig = JSON.parse(localStorage.getItem('flomo_tag_config')) || {}; 
+    let appSettings = JSON.parse(localStorage.getItem('flomo_settings')) || { showReview: true, showStat: true };
+
+    let currentTagActionTarget = null; 
+    let selectedColorTemp = ''; 
+    const PALETTE = ['#333333', '#1E90FF', '#FF5252', '#4CAF50', '#FFC107', '#9C27B0', '#F06292', '#FFFFFF'];
+    
+    let savedRange = null; 
+    let activeColorMode = 'foreColor'; 
+    let editingNoteId = null; 
+    let undoStack = [];
+
+    // --- 2. 初始化 ---
+    window.onload = () => {
+        document.execCommand('styleWithCSS', false, true);
+
+        if (notes.length === 0) {
+            notes = MOCK_NOTES;
+            tagConfig = {
+                '工作': { icon: '💼', color: '#1E90FF' },
+                '生活': { icon: '🌿', color: '#4CAF50' },
+                '灵感': { icon: '💡', color: '#FFC107', pinned: true }
+            };
+            saveData();
+        }
+        renderNotes(notes);
+        renderSidebar();
+        initColorPopovers();
+    };
+
+    // --- 3. 编辑逻辑 (修复版) ---
+
+    function editNote(id) {
+        const n = notes.find(x => x.id === id);
+        if (!n) return;
+
+        editingNoteId = id;
+        const editor = document.getElementById('editor');
+        
+        const tagsText = (n.t || []).map(t => `#${t}`).join(' ');
+        const initialContent = (tagsText ? `${tagsText} <br>` : '') + n.c;
+        editor.innerHTML = initialContent;
+        
+        undoStack = [initialContent];
+        
+        document.getElementById('send-btn').innerText = '修改';
+        document.getElementById('edit-status').style.display = 'block';
+        document.body.classList.add('editing-mode');
+        
+        editor.focus();
+    }
+
+    function restoreNote() {
+        editingNoteId = null;
+        document.getElementById('editor').innerHTML = '';
+        document.getElementById('send-btn').innerText = '发送';
+        document.getElementById('edit-status').style.display = 'none';
+        document.body.classList.remove('editing-mode');
+    }
+    
+    function cancelEdit() { restoreNote(); }
+
+    // --- 4. 撤销功能 (Undo) ---
+    function pushToUndoStack() {
+        const content = document.getElementById('editor').innerHTML;
+        const lastContent = undoStack[undoStack.length - 1];
+        if (content !== lastContent) {
+            undoStack.push(content);
+            if (undoStack.length > 11) undoStack.shift();
+        }
+    }
+
+    function performUndo() {
+        if (undoStack.length > 1) {
+            undoStack.pop(); 
+            const prevState = undoStack[undoStack.length - 1]; 
+            document.getElementById('editor').innerHTML = prevState;
+        }
+    }
+
+    // --- 5. 统计与热力图 (NEW) ---
+    function showStats() {
+        // 关闭侧边栏
+        toggleSidebar();
+        
+        // 1. 计算统计数据
+        const totalNotes = notes.length;
+        
+        // 统计所有使用过的标签 (包括配置中的和笔记中的)
+        const allTags = new Set(Object.keys(tagConfig));
+        notes.forEach(n => (n.t || []).forEach(t => allTags.add(t)));
+        const totalTags = allTags.size;
+
+        // 统计记录天数 (去重)
+        const uniqueDays = new Set(notes.map(n => n.d.split(' ')[0])); // "2023/10/24"
+        const totalDays = uniqueDays.size;
+
+        document.getElementById('stat-total-notes').innerText = totalNotes;
+        document.getElementById('stat-total-tags').innerText = totalTags;
+        document.getElementById('stat-total-days').innerText = totalDays;
+
+        // 2. 渲染热力图
+        renderHeatmap();
+
+        // 3. 显示弹窗
+        document.getElementById('stats-modal').style.display = 'block';
+        document.getElementById('overlay').classList.add('show');
+    }
+
+    function renderHeatmap() {
+        const container = document.getElementById('heatmap-grid');
+        container.innerHTML = '';
+
+        // 准备数据：日期 -> 计数
+        const dateCounts = {};
+        notes.forEach(n => {
+            const dateKey = n.d.split(' ')[0]; // yyyy/mm/dd
+            dateCounts[dateKey] = (dateCounts[dateKey] || 0) + 1;
+        });
+
+        // 生成过去 120 天的数据
+        const today = new Date();
+        const weeks = [];
+        let currentWeek = [];
+        
+        // 往前倒推 120 天，按周分组
+        // 这里的逻辑是简单的：生成 cols，每 col 7个格子 (周日-周六)
+        // 为了对齐 GitHub 风格，我们从 4 个月前开始往后遍历到今天
+        
+        const startDate = new Date();
+        startDate.setDate(today.getDate() - 119); // 120天前
+        
+        // 调整 startDate 到之前的周日，以便整列对齐
+        while (startDate.getDay() !== 0) {
+            startDate.setDate(startDate.getDate() - 1);
+        }
+
+        let loopDate = new Date(startDate);
+        
+        // 生成列
+        while (loopDate <= today || currentWeek.length > 0) {
+            // 格式化日期 key: yyyy/mm/dd (注意补0，模拟 localeString 格式)
+            const y = loopDate.getFullYear();
+            const m = loopDate.getMonth() + 1;
+            const d = loopDate.getDate();
+            // 简单的格式化，需配合 Mock 数据的格式。Mock 是 2023/10/24
+            // 如果是真实环境建议用统一的时间戳处理
+            const dateKey = `${y}/${m < 10 ? '0'+m : m}/${d < 10 ? '0'+d : d}`; 
+            
+            // 获取数量
+            // 注意：Mock 数据里的日期格式是 2023/10/24，如果不补0可能会匹配不上
+            // 这里做一个模糊匹配尝试
+            let count = 0;
+            // 简单遍历 keys 匹配 (因为 localeString 格式可能有差异)
+            for (let k in dateCounts) {
+                // 比较时间戳或者标准化字符串
+                if (new Date(k).toDateString() === loopDate.toDateString()) {
+                    count += dateCounts[k];
+                }
+            }
+
+            // 确定颜色等级
+            let level = 0;
+            if (count > 0) level = 1;
+            if (count > 2) level = 2;
+            if (count > 4) level = 3;
+            if (count > 6) level = 4;
+
+            currentWeek.push({ level, date: dateKey, count });
+
+            // 下一天
+            loopDate.setDate(loopDate.getDate() + 1);
+
+            // 如果满一周，推入 weeks
+            if (currentWeek.length === 7) {
+                weeks.push(currentWeek);
+                currentWeek = [];
+                // 如果已经超过今天且填满了一周，停止
+                if (loopDate > today) break;
+            }
+        }
+
+        // 渲染 HTML
+        weeks.forEach(week => {
+            const col = document.createElement('div');
+            col.className = 'heatmap-col';
+            week.forEach(day => {
+                const cell = document.createElement('div');
+                cell.className = `heatmap-cell level-${day.level}`;
+                cell.title = `${day.date}: ${day.count} 条`;
+                col.appendChild(cell);
+            });
+            container.appendChild(col);
+        });
+    }
+
+    // --- 6. 富文本与输入增强 ---
+    
+    function formatDoc(cmd, value) {
+        const sel = window.getSelection();
+        if (sel.isCollapsed) return; 
+        pushToUndoStack();
+        document.execCommand(cmd, false, value);
+        pushToUndoStack();
+    }
+
+    function saveSelection() {
+        const sel = window.getSelection();
+        if (sel.rangeCount > 0) savedRange = sel.getRangeAt(0);
+    }
+
+    function restoreSelection() {
+        const div = document.getElementById('editor');
+        div.focus();
+        if (savedRange) {
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(savedRange);
+        }
+    }
+
+    function initColorPopovers() {
+        const container = document.getElementById('color-options-container');
+        container.innerHTML = PALETTE.map(c => 
+            `<div class="color-option" style="background:${c}" onmousedown="event.preventDefault()" onclick="applyColor('${c}')"></div>`
+        ).join('');
+    }
+
+    function toggleTextColorPicker(btn) {
+        const sel = window.getSelection();
+        if (sel.isCollapsed) return; 
+
+        saveSelection();
+        const pop = document.getElementById('text-color-popover');
+        const isShow = pop.classList.contains('show');
+        closeAll(); 
+        
+        if (!isShow) {
+            pop.classList.add('show');
+            document.getElementById('overlay').classList.add('show');
+            document.getElementById('input-area').style.zIndex = '3200';
+            switchColorMode('foreColor');
+        }
+    }
+
+    function switchColorMode(mode) {
+        activeColorMode = mode;
+        document.getElementById('tab-text').className = mode === 'foreColor' ? 'color-tab active' : 'color-tab';
+        document.getElementById('tab-bg').className = mode === 'hiliteColor' ? 'color-tab active' : 'color-tab';
+    }
+
+    function applyColor(color) {
+        restoreSelection();
+        pushToUndoStack();
+        document.execCommand(activeColorMode, false, color);
+        
+        const sel = window.getSelection();
+        if (sel) {
+            sel.collapseToEnd(); 
+            document.execCommand('foreColor', false, '#333333');
+            document.execCommand('hiliteColor', false, 'white'); 
+            document.execCommand('backColor', false, 'white');   
+        }
+        
+        pushToUndoStack();
+        document.getElementById('text-color-popover').classList.remove('show');
+        document.getElementById('overlay').classList.remove('show');
+        document.getElementById('input-area').style.zIndex = '';
+    }
+
+    function openTagPicker() {
+        closeAll();
+        const allTags = new Set();
+        notes.forEach(n => (n.t || []).forEach(t => allTags.add(t)));
+        Object.keys(tagConfig).forEach(t => allTags.add(t));
+        
+        const listEl = document.getElementById('tag-picker-list');
+        listEl.innerHTML = '';
+        
+        if (allTags.size === 0) {
+            listEl.innerHTML = '<li class="picker-item" style="color:#999;text-align:center">暂无标签</li>';
+        } else {
+            Array.from(allTags).sort().forEach(tag => {
+                const li = document.createElement('li');
+                li.className = 'picker-item';
+                li.innerText = '#' + tag;
+                li.onclick = () => insertTagToEditor(tag);
+                listEl.appendChild(li);
+            });
+        }
+
+        document.getElementById('tag-picker-modal').classList.add('show');
+        document.getElementById('overlay').classList.add('show');
+    }
+
+    function insertTagToEditor(tag) {
+        pushToUndoStack();
+        const editor = document.getElementById('editor');
+        const tagText = `#${tag} `;
+        editor.innerHTML = tagText + editor.innerHTML;
+        pushToUndoStack();
+        closeAll();
+        editor.focus();
+        if (window.getSelection && document.createRange) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            range.collapse(false); 
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+    }
+
+
+    // --- 7. 核心笔记逻辑 ---
+
+    function renderNotes(data) {
+        const list = document.getElementById('note-list');
+        list.innerHTML = '';
+        data.forEach(n => {
+            const card = document.createElement('div');
+            card.className = 'note-card';
+            card.setAttribute('ondblclick', `editNote(${n.id})`);
+            
+            const tagsHtml = (n.t || []).map(tag => {
+                const conf = tagConfig[tag] || tagConfig[tag.split('/')[0]] || {}; 
+                const color = conf.color || 'var(--primary)';
+                return `<span class="tag-badge" style="color:${color}; background:${color}15">#${tag}</span>`;
+            }).join('');
+
+            card.innerHTML = `
+                <div class="note-header">
+                    <span>${n.d}</span>
+                </div>
+                <div class="tags-row">${tagsHtml}</div>
+                <div class="note-content collapsed" id="c-${n.id}">${n.c}</div>
+                <div class="toggle-text" id="b-${n.id}" onclick="toggleNote('${n.id}')">展开</div>
+            `;
+            list.appendChild(card);
+            
+            setTimeout(() => {
+                const contentDiv = document.getElementById(`c-${n.id}`);
+                if(contentDiv && contentDiv.scrollHeight > contentDiv.clientHeight) {
+                    document.getElementById(`b-${n.id}`).style.display = 'block';
+                }
+            }, 0);
+        });
+    }
+
+    function toggleNote(id) {
+        const div = document.getElementById(`c-${id}`);
+        const btn = document.getElementById(`b-${id}`);
+        event.stopPropagation();
+        
+        div.classList.toggle('collapsed');
+        btn.innerText = div.classList.contains('collapsed') ? '展开' : '收起';
+    }
+
+    function saveNote() {
+        const div = document.getElementById('editor');
+        const htmlContent = div.innerHTML.trim();
+        const plainText = div.innerText;
+
+        if (!plainText.trim() && !htmlContent.includes('<img')) {
+            if (editingNoteId) cancelEdit(); 
+            return;
+        }
+
+        const tagRegex = /#([\w\u4e00-\u9fa5\/]+)/g;
+        const tags = [...plainText.matchAll(tagRegex)].map(m => m[1]);
+        
+        let cleanHtml = htmlContent.replace(/#[\w\u4e00-\u9fa5\/]+\s?/g, '');
+        cleanHtml = cleanHtml.replace(/^(<br\s*\/?>|&nbsp;|\s)+/i, '');
+
+        if (editingNoteId) {
+            const index = notes.findIndex(n => n.id === editingNoteId);
+            if (index > -1) {
+                const oldNote = notes[index];
+                const oldTagsStr = JSON.stringify(oldNote.t.sort());
+                const newTagsStr = JSON.stringify(tags.sort());
+                
+                if (oldNote.c !== cleanHtml || oldTagsStr !== newTagsStr) {
+                    notes[index].c = cleanHtml;
+                    notes[index].t = tags;
+                    notes[index].d = new Date().toLocaleString('zh-CN', {hour12: false});
+                }
+            }
+            cancelEdit();
+        } else {
+            const newNote = {
+                id: Date.now(),
+                c: cleanHtml, 
+                d: new Date().toLocaleString('zh-CN', {hour12: false}), 
+                t: tags 
+            };
+            notes.unshift(newNote);
+            div.innerHTML = ''; 
+        }
+
+        saveAndRefresh();
+    }
+
+    // --- 8. 侧边栏 & 标签管理 ---
+    function renderSidebar() {
+        const modContainer = document.getElementById('modules-container');
+        // 修改：点击记录统计显示弹窗
+        let modHtml = `<div class="module-item" onclick="filterNotes('')"><span>📑</span> <span>全部笔记</span> <span style="margin-left:auto;color:#ccc;font-size:12px">${notes.length}</span></div>`;
+        if (appSettings.showReview) modHtml += `<div class="module-item"><span>🎲</span> <span>每日回顾</span></div>`;
+        if (appSettings.showStat) modHtml += `<div class="module-item" onclick="showStats()"><span>📊</span> <span>记录统计</span></div>`;
+        modContainer.innerHTML = modHtml;
+
+        const tree = {};
+        notes.forEach(n => {
+            (n.t || []).forEach(tagStr => {
+                const parts = tagStr.split('/');
+                let current = tree;
+                parts.forEach((p, i) => {
+                    if (!current[p]) current[p] = { count: 0, children: {} };
+                    current[p].count++;
+                    current = current[p].children;
+                });
+            });
+        });
+
+        const rootEl = document.getElementById('tag-tree-root');
+        rootEl.innerHTML = '';
+
+        const topLevelKeys = Object.keys(tree).sort();
+        const pinnedKeys = topLevelKeys.filter(k => tagConfig[k]?.pinned);
+        const normalKeys = topLevelKeys.filter(k => !tagConfig[k]?.pinned);
+
+        if (pinnedKeys.length) {
+            rootEl.innerHTML += `<div style="padding:10px 20px 5px; font-size:12px; color:#ccc;">置顶</div>`;
+            pinnedKeys.forEach(k => rootEl.appendChild(createTagNode(k, tree[k], 0, '')));
+            rootEl.innerHTML += `<div style="border-bottom:1px solid #f9f9f9; margin:10px 0;"></div>`;
+        }
+        
+        normalKeys.forEach(k => rootEl.appendChild(createTagNode(k, tree[k], 0, '')));
+    }
+
+    function createTagNode(key, data, level, parentPath) {
+        const fullPath = parentPath ? `${parentPath}/${key}` : key;
+        const hasChild = Object.keys(data.children).length > 0;
+        const conf = tagConfig[fullPath] || {};
+        
+        const container = document.createElement('div');
+        const row = document.createElement('div');
+        row.className = 'tag-row';
+        row.style.paddingLeft = (20 + level * 20) + 'px';
+
+        const arrowClass = hasChild ? 'tag-arrow' : 'tag-arrow hidden';
+        const iconStr = conf.icon || (level === 0 ? '🏷️' : '▪'); 
+        const colorStr = conf.color || '#333';
+
+        row.onclick = () => filterNotes(fullPath);
+
+        row.innerHTML = `
+            <div class="tag-info">
+                <div class="${arrowClass}" onclick="event.stopPropagation(); toggleSubTree(this)">▶</div>
+                <span class="tag-icon-span">${iconStr}</span>
+                <span class="tag-name-span" style="color:${colorStr}">${key}</span>
+                <span class="tag-count">${data.count}</span>
+            </div>
+            <div class="tag-more-btn" onclick="event.stopPropagation(); openActionSheet('${fullPath}')">···</div>
+        `;
+        container.appendChild(row);
+
+        if (hasChild) {
+            const childContainer = document.createElement('div');
+            childContainer.style.display = 'none'; 
+            Object.keys(data.children).forEach(childKey => {
+                childContainer.appendChild(createTagNode(childKey, data.children[childKey], level + 1, fullPath));
+            });
+            container.appendChild(childContainer);
+        }
+        return container;
+    }
+
+    function toggleSubTree(arrowBtn) {
+        arrowBtn.classList.toggle('expanded');
+        const childDiv = arrowBtn.parentElement.parentElement.nextElementSibling;
+        if (childDiv) childDiv.style.display = childDiv.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function filterNotes(tag) {
+        toggleSidebar();
+        document.getElementById('search-bar').value = tag;
+        handleSearch(tag);
+    }
+
+    function handleSearch(val) {
+        if (!val) { renderNotes(notes); return; }
+        const k = val.toLowerCase();
+        const filtered = notes.filter(n => 
+            n.c.toLowerCase().includes(k) || 
+            (n.t || []).some(t => t.toLowerCase().includes(k))
+        );
+        renderNotes(filtered);
+    }
+
+    // --- 9. 通用 UI 操作 ---
+
+    function openActionSheet(tag) {
+        currentTagActionTarget = tag;
+        document.getElementById('sheet-title').innerText = `对 #${tag} 进行操作`;
+        document.getElementById('action-sheet').classList.add('show');
+        document.getElementById('overlay').classList.add('show');
+    }
+
+    function handleTagAction(action) {
+        document.getElementById('action-sheet').classList.remove('show');
+        if (!currentTagActionTarget) return;
+
+        const conf = tagConfig[currentTagActionTarget] || {};
+
+        if (action === 'delete') {
+            if (confirm(`删除标签 #${currentTagActionTarget}？(笔记将保留)`)) {
+                notes.forEach(n => {
+                    if (n.t) n.t = n.t.filter(t => t !== currentTagActionTarget && !t.startsWith(currentTagActionTarget + '/'));
+                });
+                delete tagConfig[currentTagActionTarget];
+                saveAndRefresh();
+            }
+            closeAll();
+        } 
+        else if (action === 'pin') {
+            if (currentTagActionTarget.includes('/')) { alert('仅支持置顶一级标签'); closeAll(); return; }
+            conf.pinned = !conf.pinned;
+            tagConfig[currentTagActionTarget] = conf;
+            saveAndRefresh();
+            closeAll();
+        } 
+        else if (action === 'edit') {
+            document.getElementById('edit-name').value = currentTagActionTarget.split('/').pop();
+            document.getElementById('edit-icon').value = conf.icon || '';
+            selectedColorTemp = conf.color || '#333';
+            renderColorPicker();
+            document.getElementById('overlay').classList.add('show'); 
+            document.getElementById('edit-modal').style.display = 'block';
+        }
+    }
+
+    function renderColorPicker() {
+        const div = document.getElementById('color-picker');
+        div.innerHTML = PALETTE.map(c => 
+            `<div class="color-dot ${c === selectedColorTemp ? 'selected' : ''}" 
+                  style="background:${c}" 
+                  onclick="selectColor('${c}')"></div>`
+        ).join('');
+    }
+
+    function selectColor(c) {
+        selectedColorTemp = c;
+        renderColorPicker();
+    }
+
+    function saveTagEdit() {
+        const newNameShort = document.getElementById('edit-name').value.trim();
+        const newIcon = document.getElementById('edit-icon').value.trim();
+        if (!newNameShort) return alert('名称不能为空');
+
+        const parts = currentTagActionTarget.split('/');
+        parts.pop();
+        const newFullName = parts.length > 0 ? parts.join('/') + '/' + newNameShort : newNameShort;
+        const oldConf = tagConfig[currentTagActionTarget] || {};
+        delete tagConfig[currentTagActionTarget];
+        tagConfig[newFullName] = { ...oldConf, icon: newIcon, color: selectedColorTemp };
+
+        notes.forEach(n => {
+            if (n.t) {
+                n.t = n.t.map(t => {
+                    if (t === currentTagActionTarget) return newFullName;
+                    if (t.startsWith(currentTagActionTarget + '/')) return t.replace(currentTagActionTarget, newFullName);
+                    return t;
+                });
+            }
+        });
+        saveAndRefresh();
+        closeAll();
+    }
+
+    function openSettings() {
+        document.getElementById('chk-review').checked = appSettings.showReview;
+        document.getElementById('chk-stat').checked = appSettings.showStat;
+        toggleSidebar(); 
+        document.getElementById('settings-modal').style.display = 'block';
+        document.getElementById('overlay').classList.add('show');
+    }
+
+    function updateSettings() {
+        appSettings.showReview = document.getElementById('chk-review').checked;
+        appSettings.showStat = document.getElementById('chk-stat').checked;
+        saveData();
+        renderSidebar(); 
+    }
+
+    function toggleSidebar() {
+        const s = document.getElementById('sidebar');
+        const o = document.getElementById('overlay');
+        const isOpen = s.classList.contains('open');
+        if (isOpen) {
+            s.classList.remove('open');
+            o.classList.remove('show');
+        } else {
+            s.classList.add('open');
+            o.classList.add('show');
+        }
+    }
+
+    function closeAll() {
+        document.getElementById('overlay').classList.remove('show');
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('action-sheet').classList.remove('show');
+        document.getElementById('tag-picker-modal').classList.remove('show');
+        document.getElementById('text-color-popover').classList.remove('show');
+        document.getElementById('stats-modal').style.display = 'none';
+        document.querySelectorAll('.modal').forEach(el => el.style.display = 'none');
+        
+        // Reset z-index
+        document.getElementById('input-area').style.zIndex = '';
+    }
+
+    function saveAndRefresh() {
+        saveData();
+        renderSidebar();
+        renderNotes(notes);
+    }
+
+    function saveData() {
+        localStorage.setItem('flomo_demo_notes', JSON.stringify(notes));
+        localStorage.setItem('flomo_tag_config', JSON.stringify(tagConfig));
+        localStorage.setItem('flomo_settings', JSON.stringify(appSettings));
+    }
+</script>
+</body>
+</html>
